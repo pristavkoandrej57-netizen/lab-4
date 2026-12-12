@@ -1,5 +1,6 @@
 import csv
 import re
+import time
 import requests
 from bs4 import BeautifulSoup
 
@@ -7,6 +8,8 @@ WIKI_URL = "https://en.wikipedia.org/wiki/"
 HEADERS = {
     "User-Agent": "Lab4CountryParser/1.0 (educational-project; python-requests)"
 }
+REQUEST_TIMEOUT = 10
+REQUEST_DELAY = 1
 
 
 def read_countries(filepath):
@@ -21,7 +24,12 @@ def read_countries(filepath):
 
 def fetch_page(country):
     url = WIKI_URL + country.replace(" ", "_")
-    response = requests.get(url, headers=HEADERS, timeout=10)
+    try:
+        response = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+    except requests.RequestException as err:
+        print(f"Ошибка сети для {country}: {err}")
+        return None
+
     if response.status_code != 200:
         print(f"Не удалось загрузить {country}: статус {response.status_code}")
         return None
@@ -60,7 +68,12 @@ def get_area(infobox):
                 text = td.get_text(" ", strip=True).replace("\xa0", " ")
                 match = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*km", text)
                 if match:
-                    return match.group(1).replace(",", "")
+                    cleaned = match.group(1).replace(",", "")
+                    try:
+                        num = float(cleaned)
+                        return str(int(num)) if num.is_integer() else str(num)
+                    except ValueError:
+                        return ""
     return ""
 
 
@@ -106,11 +119,18 @@ def parse_country(html, country):
         print(f"Инфобокс не найден для страны: {country}")
         return {"country": country, "city": "", "area": "", "population": ""}
 
+    city = get_capital(infobox)
+    area = get_area(infobox)
+    population = get_population(infobox)
+
+    if not all([city, area, population]):
+        print(f"Предупреждение: часть данных не найдена для {country}")
+
     return {
         "country": country,
-        "city": get_capital(infobox),
-        "area": get_area(infobox),
-        "population": get_population(infobox),
+        "city": city,
+        "area": area,
+        "population": population,
     }
 
 
@@ -123,16 +143,24 @@ def save_csv(data, filepath):
 
 
 def main():
-    countries = read_countries("countries.txt")
-    results = []
+    try:
+        countries = read_countries("countries.txt")
+    except FileNotFoundError:
+        print("Входной файл countries.txt не найден")
+        return
 
-    for country in countries:
+    results = []
+    for idx, country in enumerate(countries):
+        print(f"Обрабатываю: {country}...")
         html = fetch_page(country)
         if html:
             info = parse_country(html, country)
         else:
             info = {"country": country, "city": "", "area": "", "population": ""}
         results.append(info)
+
+        if idx < len(countries) - 1:
+            time.sleep(REQUEST_DELAY)
 
     save_csv(results, "countries_data.csv")
     print("Готово, данные сохранены в countries_data.csv")
