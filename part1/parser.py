@@ -1,3 +1,4 @@
+import argparse
 import csv
 import re
 import time
@@ -142,11 +143,30 @@ def save_csv(data, filepath):
         writer.writerows(data)
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Парсинг информации о странах с английской Википедии"
+    )
+    parser.add_argument(
+        "--input",
+        default="countries.txt",
+        help="Путь к файлу со списком стран (по умолчанию countries.txt)",
+    )
+    parser.add_argument(
+        "--output",
+        default="countries_data.csv",
+        help="Путь к выходному CSV-файлу (по умолчанию countries_data.csv)",
+    )
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
+
     try:
-        countries = read_countries("countries.txt")
+        countries = read_countries(args.input)
     except FileNotFoundError:
-        print("Входной файл countries.txt не найден")
+        print(f"Входной файл {args.input} не найден")
         return
 
     results = []
@@ -162,8 +182,8 @@ def main():
         if idx < len(countries) - 1:
             time.sleep(REQUEST_DELAY)
 
-    save_csv(results, "countries_data.csv")
-    print("Готово, данные сохранены в countries_data.csv")
+    save_csv(results, args.output)
+    print(f"Готово, данные сохранены в {args.output}")
 
 
 if __name__ == "__main__":
