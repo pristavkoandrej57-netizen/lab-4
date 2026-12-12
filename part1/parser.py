@@ -1,5 +1,6 @@
 import argparse
 import csv
+import os
 import re
 import time
 import requests
@@ -9,6 +10,7 @@ WIKI_URL = "https://en.wikipedia.org/wiki/"
 HEADERS = {
     "User-Agent": "Lab4CountryParser/1.0 (educational-project; python-requests)"
 }
+CACHE_DIR = "cache"
 REQUEST_TIMEOUT = 10
 REQUEST_DELAY = 1
 
@@ -23,18 +25,34 @@ def read_countries(filepath):
     return countries
 
 
+def get_cache_path(country):
+    filename = country.replace(" ", "_").replace("/", "_") + ".html"
+    return os.path.join(CACHE_DIR, filename)
+
+
 def fetch_page(country):
+    """Возвращает кортеж (html, from_cache)."""
+    cache_path = get_cache_path(country)
+    if os.path.exists(cache_path):
+        with open(cache_path, "r", encoding="utf-8") as f:
+            return f.read(), True
+
     url = WIKI_URL + country.replace(" ", "_")
     try:
         response = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
     except requests.RequestException as err:
         print(f"Ошибка сети для {country}: {err}")
-        return None
+        return None, False
 
     if response.status_code != 200:
         print(f"Не удалось загрузить {country}: статус {response.status_code}")
-        return None
-    return response.text
+        return None, False
+
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    with open(cache_path, "w", encoding="utf-8") as f:
+        f.write(response.text)
+
+    return response.text, False
 
 
 def get_capital(infobox):
@@ -171,15 +189,17 @@ def main():
 
     results = []
     for idx, country in enumerate(countries):
-        print(f"Обрабатываю: {country}...")
-        html = fetch_page(country)
+        html, from_cache = fetch_page(country)
+        source = "кэш" if from_cache else "сеть"
+        print(f"Обрабатываю {country} ({source})...")
+
         if html:
             info = parse_country(html, country)
         else:
             info = {"country": country, "city": "", "area": "", "population": ""}
         results.append(info)
 
-        if idx < len(countries) - 1:
+        if not from_cache and idx < len(countries) - 1:
             time.sleep(REQUEST_DELAY)
 
     save_csv(results, args.output)
